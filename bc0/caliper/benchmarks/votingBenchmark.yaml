@@ -1,0 +1,57 @@
+test:
+  name: voting-system-benchmark
+  description: Benchmark de Rendimiento Integral para Sistema de Votación Electrónica con Hyperledger Fabric v2.5 y Cifrado Paillier
+  workers:
+    number: 1
+  rounds:
+    - label: "Ronda 1 - Carga de Padrón (VoterRegistry:registerVoter)"
+      description: "Registro de votantes con hashes SHA-256 a tasa fija controlada"
+      txNumber: 50
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 10
+      workload:
+        module: workloads/registerVoterWorkload.js
+
+    - label: "Ronda 2a - Votación Masiva Escalonada (10 TPS)"
+      description: "Emisión de votos cifrados con Paillier homomórfico a 10 TPS"
+      txNumber: 50
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 10
+      workload:
+        module: workloads/castVoteWorkload.js
+
+    - label: "Ronda 2b - Votación Masiva Escalonada (25 TPS)"
+      description: "Emisión de votos cifrados con Paillier homomórfico a 25 TPS"
+      txNumber: 75
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 25
+      workload:
+        module: workloads/castVoteWorkload.js
+
+    - label: "Ronda 2c - Votación Masiva Bajo Estrés (50 TPS)"
+      description: "Emisión de votos cifrados con Paillier homomórfico a 50 TPS bajo estrés de consenso Raft"
+      txNumber: 100
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 50
+      workload:
+        module: workloads/castVoteWorkload.js
+
+    - label: "Ronda 3 - Auditoría Pública en Ledger (VoteCast:getVote)"
+      description: "Consultas de lectura masivas por Nullifier para evaluar throughput y latencia de consulta"
+      txNumber: 100
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 50
+      workload:
+        module: workloads/getVoteWorkload.js
+        arguments:
+          preseedCount: 10

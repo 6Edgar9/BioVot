@@ -1,0 +1,75 @@
+# ==============================================================================
+# Git Ignore - Sistema de Votación Electrónica con Hyperledger Fabric & Paillier
+# ==============================================================================
+
+# Dependencias de Node.js (Root, Backend, Frontend, Chaincode, Caliper)
+node_modules/
+*/node_modules/
+.pnp
+.pnp.js
+
+# Salidas de compilación y empaquetado (Frontend Vite / React)
+dist/
+*/dist/
+dist-ssr/
+.vite/
+*/.vite/
+
+# Archivos de empaquetado y artefactos de Smart Contracts Fabric
+*.tar.gz
+votingcc.tar.gz
+
+# Bloques génesis, transacciones de canal y artefactos generados
+network/channel-artifacts/
+channel-artifacts/
+*.block
+*.tx
+
+# Certificados y material criptográfico generado por cryptogen / Fabric-CA
+network/crypto-config/
+crypto-config/
+
+# Logs de depuración, ejecución y procesos en segundo plano
+logs/
+*/logs/
+*.log
+backend/backend.log
+*.pid
+backend/backend.pid
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Cobertura de pruebas y reportes de benchmarks (Hyperledger Caliper)
+coverage/
+.nyc_output/
+report.html
+caliper-report.html
+caliper/report.html
+caliper/log/
+
+# Variables de entorno y credenciales locales
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Archivos de configuración de editores y sistemas operativos
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+
+node_modules/
+.env

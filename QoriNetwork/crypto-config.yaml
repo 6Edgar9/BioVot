@@ -1,0 +1,38 @@
+# ------------------------------------------------------------------------------
+# Criptografía X.509 para la Red Electoral Qori (Hyperledger Fabric v2.5)
+# ------------------------------------------------------------------------------
+OrdererOrgs:
+  - Name: Orderer
+    Domain: qori.com
+    EnableNodeOUs: true
+    Specs:
+      - Hostname: orderer
+        CommonName: orderer.qori.com
+
+PeerOrgs:
+  # Organización Electoral 1: ONPE (Validador Principal)
+  - Name: OrgONPE
+    Domain: onpe.qori.com
+    EnableNodeOUs: true
+    Template:
+      Count: 1
+    Users:
+      Count: 1
+
+  # Organización Electoral 2: JNE (Auditor de Legalidad y Resoluciones)
+  - Name: OrgJNE
+    Domain: jne.qori.com
+    EnableNodeOUs: true
+    Template:
+      Count: 1
+    Users:
+      Count: 1
+
+  # Organización Electoral 3: Veeduría Ciudadana (Observador Internacional/Civil)
+  - Name: OrgVeeduria
+    Domain: veeduria.qori.com
+    EnableNodeOUs: true
+    Template:
+      Count: 1
+    Users:
+      Count: 1

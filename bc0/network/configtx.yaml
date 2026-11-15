@@ -1,0 +1,171 @@
+Organizations:
+    - &OrdererOrg
+        Name: OrdererOrg
+        ID: OrdererMSP
+        MSPDir: crypto-config/ordererOrganizations/example.com/msp
+        Policies:
+            Readers:
+                Type: Signature
+                Rule: "OR('OrdererMSP.member')"
+            Writers:
+                Type: Signature
+                Rule: "OR('OrdererMSP.member')"
+            Admins:
+                Type: Signature
+                Rule: "OR('OrdererMSP.admin')"
+        OrdererEndpoints:
+            - orderer.example.com:7050
+
+    - &OrgJNE
+        Name: OrgJNEMSP
+        ID: OrgJNEMSP
+        MSPDir: crypto-config/peerOrganizations/orgjne.example.com/msp
+        Policies:
+            Readers:
+                Type: Signature
+                Rule: "OR('OrgJNEMSP.admin', 'OrgJNEMSP.peer', 'OrgJNEMSP.client')"
+            Writers:
+                Type: Signature
+                Rule: "OR('OrgJNEMSP.admin', 'OrgJNEMSP.client')"
+            Admins:
+                Type: Signature
+                Rule: "OR('OrgJNEMSP.admin')"
+            Endorsement:
+                Type: Signature
+                Rule: "OR('OrgJNEMSP.peer')"
+        AnchorPeers:
+            - Host: peer0.orgjne.example.com
+              Port: 7051
+
+    - &OrgONPE
+        Name: OrgONPEMSP
+        ID: OrgONPEMSP
+        MSPDir: crypto-config/peerOrganizations/orgonpe.example.com/msp
+        Policies:
+            Readers:
+                Type: Signature
+                Rule: "OR('OrgONPEMSP.admin', 'OrgONPEMSP.peer', 'OrgONPEMSP.client')"
+            Writers:
+                Type: Signature
+                Rule: "OR('OrgONPEMSP.admin', 'OrgONPEMSP.client')"
+            Admins:
+                Type: Signature
+                Rule: "OR('OrgONPEMSP.admin')"
+            Endorsement:
+                Type: Signature
+                Rule: "OR('OrgONPEMSP.peer')"
+        AnchorPeers:
+            - Host: peer0.orgonpe.example.com
+              Port: 9051
+
+    - &OrgVeeduria
+        Name: OrgVeeduriaMSP
+        ID: OrgVeeduriaMSP
+        MSPDir: crypto-config/peerOrganizations/orgveeduria.example.com/msp
+        Policies:
+            Readers:
+                Type: Signature
+                Rule: "OR('OrgVeeduriaMSP.admin', 'OrgVeeduriaMSP.peer', 'OrgVeeduriaMSP.client')"
+            Writers:
+                Type: Signature
+                Rule: "OR('OrgVeeduriaMSP.admin', 'OrgVeeduriaMSP.client')"
+            Admins:
+                Type: Signature
+                Rule: "OR('OrgVeeduriaMSP.admin')"
+            Endorsement:
+                Type: Signature
+                Rule: "OR('OrgVeeduriaMSP.peer')"
+        AnchorPeers:
+            - Host: peer0.orgveeduria.example.com
+              Port: 11051
+
+Capabilities:
+    Channel: &ChannelCapabilities
+        V2_0: true
+    Orderer: &OrdererCapabilities
+        V2_0: true
+    Application: &ApplicationCapabilities
+        V2_5: true
+
+Application: &ApplicationDefaults
+    Organizations:
+    Policies:
+        Readers:
+            Type: ImplicitMeta
+            Rule: "ANY Readers"
+        Writers:
+            Type: ImplicitMeta
+            Rule: "ANY Writers"
+        Admins:
+            Type: ImplicitMeta
+            Rule: "MAJORITY Admins"
+        LifecycleEndorsement:
+            Type: ImplicitMeta
+            Rule: "MAJORITY Endorsement"
+        Endorsement:
+            Type: ImplicitMeta
+            Rule: "MAJORITY Endorsement"
+    Capabilities:
+        <<: *ApplicationCapabilities
+
+Orderer: &OrdererDefaults
+    OrdererType: etcdraft
+    Addresses:
+        - orderer.example.com:7050
+    EtcdRaft:
+        Consenters:
+        - Host: orderer.example.com
+          Port: 7050
+          ClientTLSCert: crypto-config/ordererOrganizations/example.com/orderers/orderer.example.com/tls/server.crt
+          ServerTLSCert: crypto-config/ordererOrganizations/example.com/orderers/orderer.example.com/tls/server.crt
+    BatchTimeout: 2s
+    BatchSize:
+        MaxMessageCount: 100
+        AbsoluteMaxBytes: 99 MB
+        PreferredMaxBytes: 512 KB
+    Organizations:
+    Policies:
+        Readers:
+            Type: ImplicitMeta
+            Rule: "ANY Readers"
+        Writers:
+            Type: ImplicitMeta
+            Rule: "ANY Writers"
+        Admins:
+            Type: ImplicitMeta
+            Rule: "MAJORITY Admins"
+        BlockValidation:
+            Type: ImplicitMeta
+            Rule: "ANY Writers"
+
+Channel: &ChannelDefaults
+    Policies:
+        Readers:
+            Type: ImplicitMeta
+            Rule: "ANY Readers"
+        Writers:
+            Type: ImplicitMeta
+            Rule: "ANY Writers"
+        Admins:
+            Type: ImplicitMeta
+            Rule: "MAJORITY Admins"
+    Capabilities:
+        <<: *ChannelCapabilities
+
+Profiles:
+    VotingChannel:
+        <<: *ChannelDefaults
+        Orderer:
+            <<: *OrdererDefaults
+            Organizations:
+                - *OrdererOrg
+            Capabilities:
+                <<: *OrdererCapabilities
+        Application:
+            <<: *ApplicationDefaults
+            Organizations:
+                - *OrgJNE
+                - *OrgONPE
+                - *OrgVeeduria
+            Capabilities:
+                <<: *ApplicationCapabilities

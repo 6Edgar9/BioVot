@@ -1,0 +1,57 @@
+services:
+  # Microservicio Core: Conteo y lógica nuclear de votación
+  qoricore:
+    image: qoricore-native
+    container_name: qoricore
+    restart: unless-stopped
+    expose:
+      - "8080"
+    networks:
+      - qori-network
+
+  # Microservicio Vision: Verificación biométrica / visual
+  qorivision:
+    image: qorivision-image
+    container_name: qorivision
+    restart: unless-stopped
+    expose:
+      - "8081"
+    networks:
+      - qori-network
+
+  # Microservicio Key: Criptografía y desencriptado de conteos
+  qorikey:
+    image: qorikey-image
+    container_name: qorikey
+    restart: unless-stopped
+    expose:
+      - "8082"
+    networks:
+      - qori-network
+
+  # Microservicio Gateway: Punto de entrada único (Ingress / API Gateway)
+  qorigateway:
+    image: qorigateway-image
+    container_name: qorigateway
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      - QORI_VISION_URL=http://qorivision:8081/api/verify
+      - QORI_CORE_URL=http://qoricore:8080/api/tally
+      - QORI_KEY_URL=http://qorikey:8082/api/decrypt_tally
+      - FABRIC_MOCK=true
+    depends_on:
+      qoricore:
+        condition: service_started
+      qorivision:
+        condition: service_started
+      qorikey:
+        condition: service_started
+    networks:
+      - qori-network
+
+networks:
+  qori-network:
+    driver: bridge
+    name: qori-network

@@ -1,0 +1,207 @@
+# ------------------------------------------------------------------------------
+# Especificación de Consorcio, Canal y Políticas de Endoso para Qori
+# ------------------------------------------------------------------------------
+---
+Organizations:
+  - &OrdererOrg
+    Name: OrdererOrg
+    ID: OrdererMSP
+    MSPDir: crypto-config/ordererOrganizations/qori.com/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('OrdererMSP.member')"
+      Writers:
+        Type: Signature
+        Rule: "OR('OrdererMSP.member')"
+      Admins:
+        Type: Signature
+        Rule: "OR('OrdererMSP.admin')"
+    OrdererEndpoints:
+      - orderer.qori.com:7050
+
+  - &OrgONPE
+    Name: OrgONPEMSP
+    ID: OrgONPEMSP
+    MSPDir: crypto-config/peerOrganizations/onpe.qori.com/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('OrgONPEMSP.admin', 'OrgONPEMSP.peer', 'OrgONPEMSP.client')"
+      Writers:
+        Type: Signature
+        Rule: "OR('OrgONPEMSP.admin', 'OrgONPEMSP.client')"
+      Admins:
+        Type: Signature
+        Rule: "OR('OrgONPEMSP.admin')"
+      Endorsement:
+        Type: Signature
+        Rule: "OR('OrgONPEMSP.peer')"
+    AnchorPeers:
+      - Host: peer0.onpe.qori.com
+        Port: 7051
+
+  - &OrgJNE
+    Name: OrgJNEMSP
+    ID: OrgJNEMSP
+    MSPDir: crypto-config/peerOrganizations/jne.qori.com/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('OrgJNEMSP.admin', 'OrgJNEMSP.peer', 'OrgJNEMSP.client')"
+      Writers:
+        Type: Signature
+        Rule: "OR('OrgJNEMSP.admin', 'OrgJNEMSP.client')"
+      Admins:
+        Type: Signature
+        Rule: "OR('OrgJNEMSP.admin')"
+      Endorsement:
+        Type: Signature
+        Rule: "OR('OrgJNEMSP.peer')"
+    AnchorPeers:
+      - Host: peer0.jne.qori.com
+        Port: 8051
+
+  - &OrgVeeduria
+    Name: OrgVeeduriaMSP
+    ID: OrgVeeduriaMSP
+    MSPDir: crypto-config/peerOrganizations/veeduria.qori.com/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('OrgVeeduriaMSP.admin', 'OrgVeeduriaMSP.peer', 'OrgVeeduriaMSP.client')"
+      Writers:
+        Type: Signature
+        Rule: "OR('OrgVeeduriaMSP.admin', 'OrgVeeduriaMSP.client')"
+      Admins:
+        Type: Signature
+        Rule: "OR('OrgVeeduriaMSP.admin')"
+      Endorsement:
+        Type: Signature
+        Rule: "OR('OrgVeeduriaMSP.peer')"
+    AnchorPeers:
+      - Host: peer0.veeduria.qori.com
+        Port: 9051
+
+Capabilities:
+  Channel: &ChannelCapabilities
+    V2_0: true
+  Orderer: &OrdererCapabilities
+    V2_0: true
+  Application: &ApplicationCapabilities
+    V2_5: true
+
+Application: &ApplicationDefaults
+  Organizations:
+  Policies:
+    LifecycleEndorsement:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Endorsement"
+    # Política de Endoso Estricta: Mayoría de firmas entre ONPE (validador) y JNE (auditor)
+    Endorsement:
+      Type: Signature
+      Rule: "AND('OrgONPEMSP.peer', 'OrgJNEMSP.peer')"
+    Readers:
+      Type: ImplicitMeta
+      Rule: "ANY Readers"
+    Writers:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+    Admins:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Admins"
+  Capabilities:
+    <<: *ApplicationCapabilities
+
+Orderer: &OrdererDefaults
+  OrdererType: etcdraft
+  Addresses:
+    - orderer.qori.com:7050
+  BatchTimeout: 2s
+  BatchSize:
+    MaxMessageCount: 100
+    AbsoluteMaxBytes: 99 MB
+    PreferredMaxBytes: 2048 KB
+  EtcdRaft:
+    Consenters:
+      - Host: orderer.qori.com
+        Port: 7050
+        ClientTLSCert: crypto-config/ordererOrganizations/qori.com/orderers/orderer.qori.com/tls/server.crt
+        ServerTLSCert: crypto-config/ordererOrganizations/qori.com/orderers/orderer.qori.com/tls/server.crt
+  Organizations:
+  Policies:
+    Readers:
+      Type: ImplicitMeta
+      Rule: "ANY Readers"
+    Writers:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+    Admins:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Admins"
+    BlockValidation:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+
+Channel: &ChannelDefaults
+  Policies:
+    Readers:
+      Type: ImplicitMeta
+      Rule: "ANY Readers"
+    Writers:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+    Admins:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Admins"
+  Capabilities:
+    <<: *ChannelCapabilities
+
+Profiles:
+  # Perfil Génesis para el Orderer Raft
+  QoriOrdererGenesis:
+    <<: *ChannelDefaults
+    Orderer:
+      <<: *OrdererDefaults
+      Organizations:
+        - *OrdererOrg
+      Capabilities: *OrdererCapabilities
+    Consortiums:
+      QoriConsortium:
+        Organizations:
+          - *OrgONPE
+          - *OrgJNE
+          - *OrgVeeduria
+
+  # Perfil del Canal Electoral QoriChannel
+  QoriChannel:
+    Consortium: QoriConsortium
+    <<: *ChannelDefaults
+    Orderer:
+      <<: *OrdererDefaults
+      Organizations:
+        - *OrdererOrg
+      Capabilities: *OrdererCapabilities
+    Application:
+      <<: *ApplicationDefaults
+      Organizations:
+        - *OrgONPE
+        - *OrgJNE
+        - *OrgVeeduria
+      Capabilities: *ApplicationCapabilities
+      Policies:
+        LifecycleEndorsement:
+          Type: ImplicitMeta
+          Rule: "MAJORITY Endorsement"
+        Endorsement:
+          Type: Signature
+          Rule: "AND('OrgONPEMSP.peer', 'OrgJNEMSP.peer')"
+        Readers:
+          Type: ImplicitMeta
+          Rule: "ANY Readers"
+        Writers:
+          Type: ImplicitMeta
+          Rule: "ANY Writers"
+        Admins:
+          Type: ImplicitMeta
+          Rule: "MAJORITY Admins"
