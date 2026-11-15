@@ -78,7 +78,7 @@ services:
       - QORI_VISION_URL=http://qorivision:8081/api/verify
       - QORI_CORE_URL=http://qoricore:8080/api/tally
       - QORI_KEY_URL=http://qorikey:8082/api/decrypt_tally
-      - FABRIC_MOCK=true
+      - FABRIC_MOCK=false
     depends_on:
       qoricore:
         condition: service_started

@@ -1,46 +1,30 @@
 # ==============================================================================
-# Etapa 1: Compilación de Flutter Web
+# QoriApp - Linux Desktop & Dart FFI Cryptographic Engine Test Runner
 # ==============================================================================
-FROM ghcr.io/cirruslabs/flutter:stable AS build
+FROM dart:stable AS ffi-runner
 
 WORKDIR /app
 
-# Habilitar soporte Web en Flutter
-RUN flutter config --enable-web
+# Instalar dependencias nativas del sistema (GNU MP para el núcleo C++ de Paillier)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgmp10 \
+    curl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
-# Copiar configuración de dependencias y descargar paquetes
-COPY pubspec.yaml ./
-RUN flutter pub get
+# Copiar configuración de dependencias puras Dart para CLI/Test Runner
+COPY pubspec_ffi.yaml ./pubspec.yaml
+RUN dart pub get
 
-# Copiar el código fuente completo
+# Copiar código fuente de la aplicación y binarios
 COPY . .
 
-# Asegurar la generación de archivos de plataforma Web e index.html
-RUN flutter create --platforms=web .
+# Instalar la librería compartida dinámica de C++ en las rutas del sistema
+RUN mkdir -p /app/linux /usr/local/lib && \
+    (cp linux/libqoriproof.so /usr/local/lib/libqoriproof.so 2>/dev/null || cp libqoriproof.so /usr/local/lib/libqoriproof.so 2>/dev/null || true) && \
+    ldconfig
 
-# Compilar la aplicación para producción Web
-RUN flutter build web --release
+ENV QORI_GATEWAY_URL="http://qorigateway:3000"
 
-# ==============================================================================
-# Etapa 2: Servidor Web ligero con Nginx
-# ==============================================================================
-FROM nginx:alpine
-
-# Configurar Nginx para servir en los puertos 8080 y 80 con soporte SPA
-RUN printf 'server {\n\
-    listen 80;\n\
-    listen 8080;\n\
-    server_name localhost;\n\
-    root /usr/share/nginx/html;\n\
-    index index.html;\n\
-    location / {\n\
-        try_files $uri $uri/ /index.html;\n\
-    }\n\
-}\n' > /etc/nginx/conf.d/default.conf
-
-# Copiar los artefactos estáticos generados por Flutter Web
-COPY --from=build /app/build/web /usr/share/nginx/html
-
-EXPOSE 8080 80
-
-CMD ["nginx", "-g", "daemon off;"]
+# Comando por defecto: ejecutar prueba integral FFI (C++ -> Dart -> Gateway -> Fabric)
+CMD ["dart", "run", "bin/test_ffi.dart"]

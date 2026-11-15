@@ -3,6 +3,8 @@ const cors = require('cors');
 const multer = require('multer');
 const axios = require('axios');
 const FormData = require('form-data');
+const fs = require('fs');
+const path = require('path');
 const { Gateway, Wallets } = require('fabric-network');
 
 const app = express();
@@ -27,7 +29,6 @@ const QORI_KEY_URL    = process.env.QORI_KEY_URL    || 'http://qorikey:8082/api/
 
 // =========================================================================
 // MOCK & ABSTRACCIÓN DEL SDK DE HYPERLEDGER FABRIC (fabric-network)
-// Prototipo estructurado según especificación de Fabric Gateway & Contract
 // =========================================================================
 class MockFabricLedger {
   constructor() {
@@ -70,16 +71,19 @@ class MockFabricLedger {
 
 const mockLedger = new MockFabricLedger();
 
+// Instancias en caché para optimizar rendimiento de transacciones en Gateway
+let cachedContract = null;
+let cachedGateway = null;
+
 /**
- * Obtiene el contrato 'QoriChaincode' del canal de Fabric.
- * Sigue la arquitectura estándar de fabric-network:
- * Gateway.connect() -> getNetwork() -> getContract()
+ * Obtiene el contrato 'qoricc' en 'qorichannel'.
+ * Si FABRIC_MOCK === 'false', utiliza fabric-network para conectar con OrgONPE y peer0.onpe.qori.com.
  */
 async function getFabricContract() {
-  const isMock = process.env.FABRIC_MOCK !== 'false';
+  const isMock = process.env.FABRIC_MOCK === 'true';
 
   if (isMock) {
-    // Retorna una instancia simulada con la misma interfaz que fabric-network Contract
+    console.log('[QoriGateway] Utilizando MockFabricLedger en memoria...');
     return {
       submitTransaction: async (fnName, ...args) => {
         if (fnName === 'CastVote') {
@@ -98,19 +102,94 @@ async function getFabricContract() {
     };
   }
 
-  // Estructura real de fabric-network SDK
-  const gateway = new Gateway();
-  const wallet = await Wallets.newFileSystemWallet('./wallet');
-  const ccp = JSON.parse(process.env.FABRIC_CCP || '{}');
+  if (cachedContract) {
+    return cachedContract;
+  }
 
+  console.log('[QoriGateway] Inicializando conexión real a Hyperledger Fabric v2.5...');
+
+  // 1. Determinar ruta base a QoriNetwork (compatible dentro de contenedor Docker o en host)
+  let qoriNetworkDir = path.resolve(__dirname, '../QoriNetwork');
+  if (!fs.existsSync(qoriNetworkDir) && fs.existsSync('/usr/src/app/QoriNetwork')) {
+    qoriNetworkDir = '/usr/src/app/QoriNetwork';
+  } else if (!fs.existsSync(qoriNetworkDir) && fs.existsSync(path.resolve(__dirname, 'QoriNetwork'))) {
+    qoriNetworkDir = path.resolve(__dirname, 'QoriNetwork');
+  }
+
+  // 2. Cargar perfil de conexión CCP (connection-onpe.json)
+  let ccpPath = path.resolve(__dirname, 'connection-onpe.json');
+  if (!fs.existsSync(ccpPath) && fs.existsSync('/usr/src/app/connection-onpe.json')) {
+    ccpPath = '/usr/src/app/connection-onpe.json';
+  }
+  const ccp = JSON.parse(fs.readFileSync(ccpPath, 'utf8'));
+
+  // Asegurar que el certificado raíz TLS del peer sea resuelto y cargado
+  if (ccp.peers && ccp.peers['peer0.onpe.qori.com'] && ccp.peers['peer0.onpe.qori.com'].tlsCACerts) {
+    const rawTlsPath = ccp.peers['peer0.onpe.qori.com'].tlsCACerts.path;
+    let actualTlsPath = path.resolve(__dirname, rawTlsPath);
+    if (!fs.existsSync(actualTlsPath)) {
+      actualTlsPath = path.join(qoriNetworkDir, 'crypto-config/peerOrganizations/onpe.qori.com/peers/peer0.onpe.qori.com/tls/ca.crt');
+    }
+    if (fs.existsSync(actualTlsPath)) {
+      ccp.peers['peer0.onpe.qori.com'].tlsCACerts.pem = fs.readFileSync(actualTlsPath, 'utf8');
+      ccp.peers['peer0.onpe.qori.com'].tlsCACerts.path = actualTlsPath;
+    }
+  }
+
+  // 3. Cargar dinámicamente credenciales X.509 de User1@onpe.qori.com
+  const userMspDir = path.join(
+    qoriNetworkDir,
+    'crypto-config/peerOrganizations/onpe.qori.com/users/User1@onpe.qori.com/msp'
+  );
+  const signcertsDir = path.join(userMspDir, 'signcerts');
+  const keystoreDir = path.join(userMspDir, 'keystore');
+
+  if (!fs.existsSync(signcertsDir) || !fs.existsSync(keystoreDir)) {
+    throw new Error(`Directorio MSP no encontrado en ${userMspDir}`);
+  }
+
+  const signcertFile = fs.readdirSync(signcertsDir).find(f => f.endsWith('.pem'));
+  if (!signcertFile) {
+    throw new Error(`No se encontró certificado X.509 (*.pem) en ${signcertsDir}`);
+  }
+  const certificate = fs.readFileSync(path.join(signcertsDir, signcertFile), 'utf8');
+
+  const keyFiles = fs.readdirSync(keystoreDir);
+  const keyFile = keyFiles.find(f => f.endsWith('_sk')) || keyFiles.find(f => f.endsWith('.pem')) || keyFiles[0];
+  if (!keyFile) {
+    throw new Error(`No se encontró llave privada (*_sk) en ${keystoreDir}`);
+  }
+  const privateKey = fs.readFileSync(path.join(keystoreDir, keyFile), 'utf8');
+
+  // 4. Crear Wallets.newInMemoryWallet() y registrar identidad X.509
+  const wallet = await Wallets.newInMemoryWallet();
+  const identity = {
+    credentials: {
+      certificate,
+      privateKey
+    },
+    mspId: 'OrgONPEMSP',
+    type: 'X.509'
+  };
+  await wallet.put('appUser', identity);
+
+  // 5. Conectar con el Gateway Fabric usando descubrimiento activo
+  const gateway = new Gateway();
   await gateway.connect(ccp, {
     wallet,
     identity: 'appUser',
     discovery: { enabled: true, asLocalhost: false }
   });
 
+  // 6. Obtener canal 'qorichannel' y contrato 'qoricc'
   const network = await gateway.getNetwork('qorichannel');
-  return network.getContract('QoriChaincode');
+  const contract = network.getContract('qoricc');
+
+  cachedContract = contract;
+  cachedGateway = gateway;
+  console.log('[QoriGateway] Conexión establecida con éxito a Hyperledger Fabric (canal: qorichannel, contrato: qoricc).');
+
+  return cachedContract;
 }
 
 // =========================================================================
@@ -124,6 +203,7 @@ app.get('/health', (req, res) => {
   res.status(200).json({
     service: 'QoriGateway',
     status: 'UP',
+    fabricMock: process.env.FABRIC_MOCK === 'true',
     timestamp: new Date().toISOString()
   });
 });
@@ -131,7 +211,6 @@ app.get('/health', (req, res) => {
 /**
  * ENDPOINT 1: POST /auth/biometric
  * Recibe DNI y fotografía (multer). Delega a QoriVision (Python) para verificación.
- * Si es exitoso, retorna el 'nullifier_seed'. Si falla, HTTP 401.
  */
 app.post('/auth/biometric', upload.single('image'), async (req, res) => {
   const { dni } = req.body;
@@ -188,7 +267,7 @@ app.post('/auth/biometric', upload.single('image'), async (req, res) => {
 /**
  * ENDPOINT 2: POST /vote/cast
  * Recibe { "nullifier": "...", "ciphertext": "...", "zkp": "..." }.
- * Conecta con el SDK de Hyperledger Fabric y somete la transacción al Chaincode 'QoriChaincode'.
+ * Conecta con el SDK de Hyperledger Fabric y somete la transacción al contrato 'qoricc'.
  */
 app.post('/vote/cast', async (req, res) => {
   const { nullifier, ciphertext, zkp } = req.body;
@@ -209,7 +288,7 @@ app.post('/vote/cast', async (req, res) => {
     console.log(`[QoriGateway] Voto asentado con éxito en el Ledger.`);
     return res.status(200).json({
       message: 'Voto registrado exitosamente en Hyperledger Fabric.',
-      fabricResult: result
+      fabricResult: result && result.length > 0 ? result.toString() : 'TRANSACTION_COMMITTED'
     });
 
   } catch (error) {
@@ -237,7 +316,17 @@ app.get('/tally/result', async (req, res) => {
     console.log(`[QoriGateway] [1/3] Extrayendo votos cifrados de Hyperledger Fabric (QueryTally)...`);
     const contract = await getFabricContract();
     const tallyBuffer = await contract.evaluateTransaction('QueryTally');
-    const encryptedVotes = JSON.parse(tallyBuffer.toString());
+    const rawTally = tallyBuffer && tallyBuffer.length > 0 ? tallyBuffer.toString() : '[]';
+    let encryptedVotes = [];
+    try {
+      encryptedVotes = JSON.parse(rawTally);
+      if (!Array.isArray(encryptedVotes)) {
+        encryptedVotes = [];
+      }
+    } catch (e) {
+      console.warn(`[QoriGateway] Advertencia al parsear votos del Ledger:`, e.message);
+      encryptedVotes = [];
+    }
 
     console.log(`[QoriGateway] Se extrajeron ${encryptedVotes.length} votos cifrados del Ledger.`);
 

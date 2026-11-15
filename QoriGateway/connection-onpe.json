@@ -1,0 +1,47 @@
+{
+  "name": "qori-network-orgonpe",
+  "version": "1.0.0",
+  "client": {
+    "organization": "OrgONPE",
+    "connection": {
+      "timeout": {
+        "peer": {
+          "endorser": "300"
+        }
+      }
+    }
+  },
+  "organizations": {
+    "OrgONPE": {
+      "mspid": "OrgONPEMSP",
+      "peers": [
+        "peer0.onpe.qori.com"
+      ]
+    }
+  },
+  "peers": {
+    "peer0.onpe.qori.com": {
+      "url": "grpcs://peer0.onpe.qori.com:7051",
+      "tlsCACerts": {
+        "path": "../QoriNetwork/crypto-config/peerOrganizations/onpe.qori.com/peers/peer0.onpe.qori.com/tls/ca.crt"
+      },
+      "grpcOptions": {
+        "ssl-target-name-override": "peer0.onpe.qori.com",
+        "hostnameOverride": "peer0.onpe.qori.com"
+      }
+    }
+  },
+  "channels": {
+    "qorichannel": {
+      "orderers": [],
+      "peers": {
+        "peer0.onpe.qori.com": {
+          "endorsingPeer": true,
+          "chaincodeQuery": true,
+          "ledgerQuery": true,
+          "eventSource": true
+        }
+      }
+    }
+  }
+}
